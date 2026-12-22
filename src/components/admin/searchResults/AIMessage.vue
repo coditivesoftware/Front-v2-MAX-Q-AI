@@ -8,20 +8,20 @@ const film = ref({
   duration: 6240
 })
 
+
+
 </script>
 
 <template>
-      <div class="flex items-start gap-3">
-        <div>
-            <div class="w-5 h-5 rounded-full border border-[#c8ff00] flex items-center justify-center text-[8px] text-[#c8ff00] font-mono">Q</div>
+      <div class="flex flex-nowrap gap-3 mt-4">
+        <div class="shrink-0">
+            <img class="w-5 h-5 rounded-full" src="/src/assets/logos/max-q-logo.png">
         </div>
-        <div class="pb-6">
+        <div class="pb-6 pl-3 pr-3 pt-2  bg-(--color-on-primary)">
               <AIChatNameHandler />
 
-              <p>
-                I analyzed the footage. These are the main ideas.
-                
-              </p>
+              <slot></slot>
+            
             </div>
 
         </div>

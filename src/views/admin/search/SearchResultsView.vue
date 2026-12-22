@@ -2,6 +2,10 @@
 import { ref, computed } from 'vue'
 import AIMessage from '@/components/admin/searchResults/AIMessage.vue'
 import KeyframeGroupSelector from '@/components/admin/searchResults/KeyframeGroupSelector.vue'
+import VideoPlayer from "@/components/admin/videoPlayer/VideoPlayer.vue"
+
+
+const player = ref(null)
 
 
 const film = ref({
@@ -33,7 +37,10 @@ const keyframeData = {
 const selectedAct = ref(null)
 const hoveredKf = ref(null)
 const progressPct = ref(0)
-const playing = ref(false)
+
+
+
+let videoDuration = 0
 
 const currentKeyframes = computed(() =>
   selectedAct.value ? keyframeData[selectedAct.value] : []
@@ -58,25 +65,45 @@ function hoverKf(i) { hoveredKf.value = i }
 function leaveKf() { hoveredKf.value = null }
 function prevKf() { hoveredKf.value = Math.max(0, hoveredKf.value - 1) }
 function nextKf() { hoveredKf.value = Math.min(currentKeyframes.value.length - 1, hoveredKf.value + 1) }
+
 function seekTimeline(e) {
-  const rect = e.target.getBoundingClientRect()
-  progressPct.value = ((e.clientX - rect.left) / rect.width) * 100
+  const rect = e.currentTarget.getBoundingClientRect()
+  let requestedPositionRatio = ((e.clientX - rect.left) / rect.width)
+  let requestedPositionInSeconds = (requestedPositionRatio) * videoDuration
+
+  player.value?.setCurrentTime(requestedPositionInSeconds)
+
+
+  console.log("Requested position in seconds: " + requestedPositionInSeconds)
+  console.log("Requested position ratio: " + requestedPositionRatio)
+
 }
 
-let interval
-function togglePlay() {
-  playing.value = !playing.value
-  if (playing.value) {
-    interval = setInterval(() => {
-      progressPct.value += 0.2
-      if (progressPct.value >= 100) {
-        progressPct.value = 0
-        playing.value = false
-        clearInterval(interval)
-      }
-    }, 100)
-  } else clearInterval(interval)
+
+function onPlayerPlay({event, player}){
+  console.log(event.type)
 }
+
+function onTimeUpdate({event, player}){
+  let currentTime = event.target.currentTime
+  console.log(currentTime)
+  progressPct.value = (currentTime / videoDuration) * 100
+
+}
+
+function onLoadedData({event, thePlayer}){
+
+  const HAVE_ENOUGH_DATA = 4
+
+  if(event.target.readyState == HAVE_ENOUGH_DATA){
+    videoDuration = event.target.duration
+    console.log("Duration is: " + videoDuration)
+
+  }
+
+}
+
+
 </script>
 
 
@@ -84,7 +111,7 @@ function togglePlay() {
 
     
   
-      <div class="flex flex-1 overflow-hidden h-full">
+      <div class="flex flex-1  min-h-0 overflow-hidden h-full">
         <!-- LEFT PANEL -->
         <div class="w-[280px] bg-[#111] border-r border-white/10 flex flex-col ">
           <div class="flex-1 overflow-y-auto p-4  ">
@@ -98,27 +125,29 @@ function togglePlay() {
             </div>
           
             <!-- AI MESSAGE -->
-            <AIMessage/>
+            <AIMessage>   
+              <p>
+                I analyzed the footage. These are the main ideas.
+              </p>
+            </AIMessage>
         
   
             <!-- ACTS -->
-            <div>
-              <div class="flex items-center gap-2 mb-2">
-                <div class="w-5 h-5 rounded-full border border-[#c8ff00] flex items-center justify-center text-[8px] text-[#c8ff00] font-mono">Q</div>
-                <span class="text-[10px] text-[#c8ff00] font-mono tracking-wider">MAX-Q AI</span>
-              </div>
-  
-              <p class="text-xs text-gray-400 mb-3">
-                Select a section to explore recommended cuts.
-              </p>
-  
-              <div class="space-y-2 ml-6">
-              <!-- selectors-->
-               
-               <KeyframeGroupSelector v-model:acts="acts" :select-act="selectAct" :selected-act="selectedAct" />
 
-              </div>
-            </div>
+            <AIMessage>
+                <div>
+                  <p class="mb-3">
+                    Select a section to explore recommended cuts.
+                  </p>
+
+                  <div class="space-y-2 ml-6">
+                  <!-- selectors-->
+                    
+                    <KeyframeGroupSelector v-model:acts="acts" :select-act="selectAct" :selected-act="selectedAct" />
+
+                  </div>
+               </div>
+            </AIMessage>
           </div>
   
           <!-- FOOTER -->
@@ -132,8 +161,20 @@ function togglePlay() {
         <!-- RIGHT PANEL -->
         <div class="flex-1 flex flex-col">
           <!-- VIEWPORT -->
-          <div class="flex-1 flex items-center justify-center bg-black relative">
-            <div class="text-center opacity-30 text-xs font-mono">FILM PREVIEW</div>
+          <div ref="videoViewport" class="flex-1 min-h-0 min-w-0 flex items-center justify-center bg-red relative overflow-hidden">
+
+      
+    
+            <VideoPlayer 
+            ref="player" 
+            src="https://maxqstudio.com/wp-content/uploads/2025/04/los-que-vuelven-the-returned-v5.mp4"
+            width="this.$refs.videoViewport.getBundingClientRect().width"
+            height="this.$refs.videoViewport.getBoundingClientRect().height"
+            @play="onPlayerPlay"
+            @timeupdate="onTimeUpdate"
+            @loadeddata="onLoadedData"
+            />
+
   
             <!-- ANNOTATION -->
             <div
@@ -152,16 +193,31 @@ function togglePlay() {
           </div>
   
           <!-- TIMELINE -->
-          <div class="border-t border-white/10 bg-[#111]">
+          <div class="shrink-0 border-t border-white/10 bg-[#111]">
             <div class="h-1 bg-white/5">
               <div class="h-full bg-gradient-to-r from-purple-600 to-lime-400" :style="{ width: selectedAct ? '100%' : '0%' }"></div>
             </div>
   
-            <div class="px-5 py-3">
+            <div class="flex px-5 py-3">
+
+                 <!-- CONTROLS -->
+       <div class="flex-1 justify-center items-center gap-3 pb-3">
+              <button @click="player?.togglePlay" class="text-xs border border-white/10 px-2 py-1">
+                {{ player?.playing ? 'Pause' : 'Play' }}
+              </button>
+              <span class="text-[10px] font-mono text-gray-500">{{ timecode }}</span>
+            </div>
+
+
+              <div       
+              class=" w-full py-2 cursor-pointer"
+              ref="trackEl"
+              @click="seekTimeline">
+
+         
               <div
-                class="relative h-[2px] bg-white/10 cursor-pointer"
-                ref="trackEl"
-                @click="seekTimeline"
+                class="relative h-[2px] bg-white/10"
+          
               >
                 <div class="absolute h-full bg-gradient-to-r from-purple-600 to-lime-400" :style="{ width: progressPct + '%' }"></div>
   
@@ -183,14 +239,12 @@ function togglePlay() {
                 </div>
               </div>
             </div>
-  
-            <!-- CONTROLS -->
-            <div class="flex justify-center items-center gap-3 pb-3">
-              <button @click="togglePlay" class="text-xs border border-white/10 px-2 py-1">
-                {{ playing ? 'Pause' : 'Play' }}
-              </button>
-              <span class="text-[10px] font-mono text-gray-500">{{ timecode }}</span>
+
             </div>
+  
+    
+
+           
           </div>
         </div>
       </div>
